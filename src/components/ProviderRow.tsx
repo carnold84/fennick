@@ -46,7 +46,7 @@ export function ProviderRow({ provider }: { provider: ProviderView }) {
       <div className="flex items-center gap-2">
         <span className={`size-2 shrink-0 rounded-full ${toneDot[summary.tone]}`} />
         <span className="flex-1 truncate text-sm font-medium">{provider.name}</span>
-        {provider.folder ? (
+        {provider.folder || provider.enabled ? (
           <Switch
             checked={provider.enabled}
             disabled={toggle.isPending}

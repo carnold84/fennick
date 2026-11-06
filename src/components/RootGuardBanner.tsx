@@ -22,12 +22,12 @@ export function RootGuardBanner({ guard }: { guard: RootGuard }) {
       <div className="flex-1">
         <strong>All mirroring is paused. </strong>
         {guard.kind === "missing"
-          ? "Your Synced folder is missing. Put it back (or remount its disk) and mirroring resumes on its own."
-          : `Your Synced folder is empty, but the cloud copies still have ${guard.mirrorFiles} files. Nothing will be removed unless you say so.`}
+          ? "Your Synced Root is missing. Put it back (or remount its disk) and mirroring resumes on its own."
+          : `Your Synced Root is empty, but the Mirrors still have ${guard.mirrorFiles} files. Nothing will be removed unless you say so.`}
       </div>
       {guard.kind === "emptied" && (
         <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
-          Mirror the empty folder…
+          Mirror the empty Synced Root…
         </Button>
       )}
       {confirming && guard.kind === "emptied" && (
@@ -36,7 +36,7 @@ export function RootGuardBanner({ guard }: { guard: RootGuard }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Remove all {guard.mirrorFiles} files from every Provider?</AlertDialogTitle>
               <AlertDialogDescription>
-                Only do this if you emptied the Synced folder on purpose. Removed files go to each Provider’s trash.
+                Only do this if you emptied the Synced Root on purpose. Removed files go to each Provider’s trash.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

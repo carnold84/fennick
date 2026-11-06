@@ -49,6 +49,12 @@ impl Approval {
 
     /// Get past the Root Guard for an emptied (not missing) Synced Root, and
     /// approve every removal that follows from it.
+    /// Approve removing exactly the files a Mirror held when the user
+    /// confirmed its Takeover; anything added since still needs approval.
+    pub fn takeover(contents: &MirrorContents) -> Self {
+        Approval::removals(contents.paths.iter().cloned())
+    }
+
     pub fn empty_root() -> Self {
         Approval { removals: BTreeSet::new(), empty_root: true }
     }
@@ -63,8 +69,8 @@ pub struct PassReport {
     pub copied: Vec<RelPath>,
     /// Files removed from the Mirror (folders are removed silently).
     pub removed: Vec<RelPath>,
-    /// Symlinks in the Synced Root, which are never mirrored.
-    pub skipped_symlinks: Vec<RelPath>,
+    /// Synced Root entries that are never mirrored, each worth a warning.
+    pub skipped: Vec<Skipped>,
     /// Files that could not be copied or removed. The rest of the pass went ahead.
     pub failures: Vec<Failure>,
 }
@@ -73,6 +79,32 @@ impl PassReport {
     fn record(&mut self, path: &str, result: std::io::Result<()>) {
         if let Err(e) = result {
             self.failures.push(Failure::new(path, &e));
+        }
+    }
+}
+
+/// A Synced Root entry the engine never mirrors.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Skipped {
+    pub path: RelPath,
+    pub reason: SkipReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SkipReason {
+    /// Symlinks are never followed or copied.
+    Symlink,
+    /// The name starts with [`TEMP_PREFIX`], which the engine reserves for its
+    /// own temporary files.
+    ReservedName,
+}
+
+impl SkipReason {
+    pub fn explain(self) -> &'static str {
+        match self {
+            SkipReason::Symlink => "symlinks are never mirrored",
+            SkipReason::ReservedName => "names starting with .dm-tmp- are reserved",
         }
     }
 }
@@ -123,13 +155,13 @@ pub fn run_pass(
         return Err(PassError::ProviderFolderMissing);
     }
     let mirror = provider_folder.join(MIRROR_FOLDER_NAME);
-    let local = scan(synced_root).map_err(io_err)?;
-    let remote = if mirror.exists() { scan(&mirror).map_err(io_err)? } else { Default::default() };
-    let mirror_files = count_files(&remote);
-    if count_files(&local) == 0 && mirror_files > 0 && !approval.empty_root {
+    let root_tree = scan(synced_root).map_err(io_err)?;
+    let mirror_tree = if mirror.exists() { scan(&mirror).map_err(io_err)? } else { Default::default() };
+    let mirror_files = count_files(&mirror_tree);
+    if count_files(&root_tree) == 0 && mirror_files > 0 && !approval.empty_root {
         return Err(PassError::RootEmptied { mirror_files });
     }
-    let plan = plan(&local, &remote);
+    let plan = plan(&root_tree, &mirror_tree);
     let removals = plan.removed_files();
     if guard::needs_approval(removals.len(), mirror_files) && !approval.covers(&removals) {
         return Err(PassError::DeletionGuard { removals, mirror_files });
@@ -144,6 +176,9 @@ pub struct MirrorContents {
     pub files: usize,
     /// Up to [`MirrorContents::SAMPLE_SIZE`] paths, in order, to show the user.
     pub sample: Vec<RelPath>,
+    /// Every file, for [`Approval::takeover`].
+    #[serde(skip)]
+    pub paths: Vec<RelPath>,
 }
 
 impl MirrorContents {
@@ -159,25 +194,27 @@ impl MirrorContents {
 pub fn inspect_mirror(provider_folder: &Path) -> Result<MirrorContents, PassError> {
     let mirror = provider_folder.join(MIRROR_FOLDER_NAME);
     let tree = if mirror.is_dir() { scan(&mirror).map_err(io_err)? } else { Default::default() };
-    let files: Vec<&RelPath> = tree.iter().filter(|(_, e)| matches!(e, Entry::File(_))).map(|(r, _)| r).collect();
+    let paths: Vec<RelPath> =
+        tree.into_iter().filter(|(_, e)| matches!(e, Entry::File(_))).map(|(r, _)| r).collect();
     Ok(MirrorContents {
-        files: files.len(),
-        sample: files.into_iter().take(MirrorContents::SAMPLE_SIZE).cloned().collect(),
+        files: paths.len(),
+        sample: paths.iter().take(MirrorContents::SAMPLE_SIZE).cloned().collect(),
+        paths,
     })
 }
 
 fn execute(plan: &Plan, synced_root: &Path, mirror: &Path) -> PassReport {
-    let mut report = PassReport { skipped_symlinks: plan.skipped_symlinks.clone(), ..Default::default() };
+    let mut report = PassReport { skipped: plan.skipped.clone(), ..Default::default() };
     for rel in &plan.leftovers {
         let _ = fs::remove_file(mirror.join(rel));
     }
     for (rel, entry) in &plan.removals {
-        let target = mirror.join(rel);
+        let path = mirror.join(rel);
         let result = match entry {
             // Anything left inside is an Ignored File; everything else was
             // already removed, since children come before their parent.
-            Entry::Dir => fs::remove_dir_all(&target),
-            _ => fs::remove_file(&target).map(|_| report.removed.push(rel.clone())),
+            Entry::Dir => fs::remove_dir_all(&path),
+            _ => fs::remove_file(&path).map(|_| report.removed.push(rel.clone())),
         };
         report.record(rel, result);
     }

@@ -38,7 +38,7 @@ export function TakeoverDialog(props: {
           <AlertDialogTitle>Take over the existing {provider.name} folder?</AlertDialogTitle>
           <AlertDialogDescription>
             {provider.name} already has a “Document Manager” folder with {contents.files} files. Taking it over makes
-            it an exact copy of your Synced folder: anything not in Synced will be removed (it goes to{" "}
+            it an exact copy of your Synced Root: anything not in it will be removed (it goes to{" "}
             {provider.name}’s trash).
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -74,7 +74,7 @@ export function DeletionGuardDialog(props: {
             Remove {removals.length} of {mirrorFiles} files from {provider.name}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            These files are no longer in your Synced folder. {provider.name} is paused until you decide. Removed
+            These files are no longer in your Synced Root. {provider.name} is paused until you decide. Removed
             files go to {provider.name}’s trash.
           </AlertDialogDescription>
         </AlertDialogHeader>

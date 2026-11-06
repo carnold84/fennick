@@ -27,14 +27,14 @@ pub fn folder_status(
     if !provider_folder.is_dir() {
         return Err(PassError::ProviderFolderMissing);
     }
-    let local = scan(&synced_root.join(rel_dir)).map_err(io_err)?;
+    let root_tree = scan(&synced_root.join(rel_dir)).map_err(io_err)?;
     let mirror_dir = provider_folder.join(MIRROR_FOLDER_NAME).join(rel_dir);
-    let remote = if mirror_dir.is_dir() { scan(&mirror_dir).map_err(io_err)? } else { Tree::new() };
+    let mirror_tree = if mirror_dir.is_dir() { scan(&mirror_dir).map_err(io_err)? } else { Tree::new() };
 
     let mut out = BTreeMap::new();
-    for (rel, entry) in &local {
+    for (rel, entry) in &root_tree {
         let copied = match entry {
-            Entry::File(_) | Entry::Dir => remote.get(rel) == Some(entry),
+            Entry::File(_) | Entry::Dir => mirror_tree.get(rel) == Some(entry),
             Entry::Symlink | Entry::Leftover => continue,
         };
         let top = rel.split('/').next().unwrap_or(rel).to_string();

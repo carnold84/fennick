@@ -43,9 +43,9 @@ export function useMoveFlow(onError: (message: string) => void) {
     <AlertDialog open onOpenChange={(open) => !open && setPending(null)}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Stop backing up {n === 1 ? "this item" : `these ${n} items`}?</AlertDialogTitle>
+          <AlertDialogTitle>Stop mirroring {n === 1 ? "this item" : `these ${n} items`}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Moving to Local removes {n === 1 ? "it" : "them"} from every cloud Provider (into each Provider’s trash).
+            Moving to Local removes {n === 1 ? "it" : "them"} from every Mirror (into each Provider’s trash).
             {n === 1 ? " It stays" : " They stay"} on this Mac.
           </AlertDialogDescription>
         </AlertDialogHeader>

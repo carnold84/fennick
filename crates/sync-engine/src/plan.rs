@@ -1,7 +1,7 @@
 //! Working out what a Sync Pass must do, before anything touches the disk.
 
 use crate::tree::{Entry, FileMeta, Tree};
-use crate::RelPath;
+use crate::{RelPath, SkipReason, Skipped};
 
 #[derive(Debug, Default)]
 pub struct Plan {
@@ -11,8 +11,8 @@ pub struct Plan {
     pub dirs: Vec<RelPath>,
     /// Files to copy from the Synced Root into the Mirror.
     pub copies: Vec<(RelPath, FileMeta)>,
-    /// Symlinks in the Synced Root, which are never mirrored.
-    pub skipped_symlinks: Vec<RelPath>,
+    /// Synced Root entries that are never mirrored.
+    pub skipped: Vec<Skipped>,
     /// Temporary files left in the Mirror by an interrupted copy.
     pub leftovers: Vec<RelPath>,
 }
@@ -28,26 +28,28 @@ impl Plan {
     }
 }
 
-pub fn plan(local: &Tree, remote: &Tree) -> Plan {
+/// What it takes to turn `mirror_tree` into an exact copy of `root_tree`.
+pub fn plan(root_tree: &Tree, mirror_tree: &Tree) -> Plan {
     let mut plan = Plan::default();
-    for (rel, entry) in remote.iter().rev() {
+    for (rel, entry) in mirror_tree.iter().rev() {
         if *entry == Entry::Leftover {
             plan.leftovers.push(rel.clone());
-        } else if !same_kind(local.get(rel), entry) {
+        } else if !same_kind(root_tree.get(rel), entry) {
             plan.removals.push((rel.clone(), entry.clone()));
         }
     }
-    for (rel, entry) in local {
+    for (rel, entry) in root_tree {
         match entry {
-            Entry::Dir if !matches!(remote.get(rel), Some(Entry::Dir)) => plan.dirs.push(rel.clone()),
-            Entry::File(meta) if remote.get(rel) != Some(entry) => plan.copies.push((rel.clone(), *meta)),
-            Entry::Symlink => plan.skipped_symlinks.push(rel.clone()),
+            Entry::Dir if !matches!(mirror_tree.get(rel), Some(Entry::Dir)) => plan.dirs.push(rel.clone()),
+            Entry::File(meta) if mirror_tree.get(rel) != Some(entry) => plan.copies.push((rel.clone(), *meta)),
+            Entry::Symlink => plan.skipped.push(Skipped { path: rel.clone(), reason: SkipReason::Symlink }),
+            Entry::Leftover => plan.skipped.push(Skipped { path: rel.clone(), reason: SkipReason::ReservedName }),
             _ => {}
         }
     }
     plan
 }
 
-fn same_kind(local: Option<&Entry>, remote: &Entry) -> bool {
-    matches!((local, remote), (Some(Entry::File(_)), Entry::File(_)) | (Some(Entry::Dir), Entry::Dir))
+fn same_kind(in_root: Option<&Entry>, in_mirror: &Entry) -> bool {
+    matches!((in_root, in_mirror), (Some(Entry::File(_)), Entry::File(_)) | (Some(Entry::Dir), Entry::Dir))
 }

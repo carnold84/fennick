@@ -18,26 +18,26 @@ use crate::AppState;
 
 type CmdResult<T> = Result<T, String>;
 
-fn err(e: impl std::fmt::Display) -> String {
+fn to_message(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
 fn workspace(state: &AppState) -> CmdResult<Workspace> {
-    state.store.workspace().map(|path| Workspace { path }).ok_or_else(|| "No Workspace set up yet".to_string())
+    state.store.workspace().ok_or_else(|| "No Workspace set up yet".to_string())
 }
 
 // ---- Setup ----
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Setup {
+pub struct WorkspacePaths {
     workspace: Option<String>,
     synced_root: Option<String>,
     local_root: Option<String>,
 }
 
-fn setup_of(ws: Option<Workspace>) -> Setup {
-    Setup {
+fn workspace_paths(ws: Option<Workspace>) -> WorkspacePaths {
+    WorkspacePaths {
         workspace: ws.as_ref().map(|w| w.path.to_string_lossy().into_owned()),
         synced_root: ws.as_ref().map(|w| w.synced_root().to_string_lossy().into_owned()),
         local_root: ws.as_ref().map(|w| w.local_root().to_string_lossy().into_owned()),
@@ -45,14 +45,14 @@ fn setup_of(ws: Option<Workspace>) -> Setup {
 }
 
 #[tauri::command]
-pub fn get_setup(state: State<AppState>) -> Setup {
-    setup_of(state.store.workspace().map(|path| Workspace { path }))
+pub fn get_setup(state: State<AppState>) -> WorkspacePaths {
+    workspace_paths(state.store.workspace())
 }
 
 /// Create the Workspace (Synced Root and Local Root) inside `parent`.
 #[tauri::command]
-pub fn create_workspace(app: AppHandle, state: State<AppState>, parent: String) -> CmdResult<Setup> {
-    let ws = Workspace::create_in(Path::new(&parent)).map_err(err)?;
+pub fn create_workspace(app: AppHandle, state: State<AppState>, parent: String) -> CmdResult<WorkspacePaths> {
+    let ws = Workspace::create_in(Path::new(&parent)).map_err(to_message)?;
     state.store.set_workspace(&ws.path);
     // Open at login is on by default, but only for real builds: a dev build
     // would register a throwaway binary as a login item.
@@ -61,8 +61,8 @@ pub fn create_workspace(app: AppHandle, state: State<AppState>, parent: String) 
     }
     state.start_watcher(&app, &ws);
     state.syncer.send(Command::Reconfigure);
-    state.store.log(Level::Info, None, &format!("Workspace set up at {}", ws.path.display()));
-    Ok(setup_of(Some(ws)))
+    state.log(Level::Info, None, &format!("Workspace set up at {}", ws.path.display()));
+    Ok(workspace_paths(Some(ws)))
 }
 
 // ---- Providers and sync state ----
@@ -115,24 +115,27 @@ pub enum EnableOutcome {
 pub fn set_provider_enabled(state: State<AppState>, id: ProviderId, enabled: bool) -> CmdResult<EnableOutcome> {
     if !enabled {
         state.store.set_enabled(id, false);
-        state.store.log(Level::Info, Some(id), &format!("Disabled {}; its Mirror was left as it is", id.name()));
+        state.log(Level::Info, Some(id), &format!("Disabled {}; its Mirror was left as it is", id.name()));
         state.syncer.send(Command::Reconfigure);
         return Ok(EnableOutcome::Disabled);
     }
     let folder = provider_folder(&state.home, id).ok_or_else(|| format!("{} isn't installed", id.name()))?;
     let contents = inspect_mirror(&folder).map_err(|e| format!("{e:?}"))?;
     if contents.needs_takeover() {
+        state.pending_takeovers.lock().unwrap().insert(id, contents.clone());
         return Ok(EnableOutcome::NeedsTakeover { contents });
     }
     state.store.set_enabled(id, true);
-    state.store.log(Level::Info, Some(id), &format!("Enabled {}", id.name()));
+    state.log(Level::Info, Some(id), &format!("Enabled {}", id.name()));
     state.syncer.send(Command::Reconfigure);
     Ok(EnableOutcome::Enabled)
 }
 
 #[tauri::command]
-pub fn confirm_takeover(state: State<AppState>, id: ProviderId) {
-    state.syncer.send(Command::ConfirmTakeover(id));
+pub fn confirm_takeover(state: State<AppState>, id: ProviderId) -> CmdResult<()> {
+    let contents = state.pending_takeovers.lock().unwrap().remove(&id).ok_or("No Takeover is waiting for confirmation")?;
+    state.syncer.send(Command::ConfirmTakeover(id, contents));
+    Ok(())
 }
 
 #[tauri::command]
@@ -175,7 +178,7 @@ pub fn get_open_at_login(app: AppHandle) -> bool {
 #[tauri::command]
 pub fn set_open_at_login(app: AppHandle, enabled: bool) -> CmdResult<()> {
     let launcher = app.autolaunch();
-    if enabled { launcher.enable() } else { launcher.disable() }.map_err(err)
+    if enabled { launcher.enable() } else { launcher.disable() }.map_err(to_message)
 }
 
 // ---- File manager ----
@@ -208,30 +211,15 @@ pub fn list_dir(state: State<AppState>, root: RootKind, dir: String) -> CmdResul
     let statuses = if root == RootKind::Synced { provider_statuses(&state, &ws, &dir) } else { Vec::new() };
 
     let mut entries = Vec::new();
-    for entry in fs::read_dir(&abs).map_err(err)? {
-        let entry = entry.map_err(err)?;
+    for entry in fs::read_dir(&abs).map_err(to_message)? {
+        let entry = entry.map_err(to_message)?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') || sync_engine::is_ignored(&name) {
             continue;
         }
-        let meta = entry.metadata().map_err(err)?;
+        let meta = entry.metadata().map_err(to_message)?;
         let path = join_rel(&dir, &name);
-        let status = statuses
-            .iter()
-            .filter_map(|(id, map, failures)| {
-                let failed = failures.iter().any(|f| f == &path || f.starts_with(&format!("{path}/")));
-                let s = if failed {
-                    EntryStatus::Error
-                } else {
-                    match map.get(&name) {
-                        Some(CopyStatus::Copied) => EntryStatus::Copied,
-                        Some(CopyStatus::Pending) => EntryStatus::Pending,
-                        None => return None, // e.g. a symlink: never mirrored
-                    }
-                };
-                Some((*id, s))
-            })
-            .collect();
+        let status = statuses.iter().filter_map(|ps| Some((ps.id, ps.status_of(&name, &path)?))).collect();
         entries.push(EntryView {
             name,
             path,
@@ -249,25 +237,46 @@ pub fn list_dir(state: State<AppState>, root: RootKind, dir: String) -> CmdResul
     Ok(entries)
 }
 
-type ProviderStatus = (ProviderId, BTreeMap<String, CopyStatus>, Vec<String>);
+/// What one Enabled Provider knows about the entries of a folder.
+struct ProviderStatus {
+    id: ProviderId,
+    /// The copy status of each child, or `None` if the Provider Folder is
+    /// unavailable, in which case every entry shows an error.
+    children: Option<BTreeMap<String, CopyStatus>>,
+    /// Paths that failed in the Provider's last pass.
+    failures: Vec<String>,
+}
 
-/// For each Enabled Provider that is installed: the copy status of `dir`'s
-/// children and the paths that failed in its last pass.
+impl ProviderStatus {
+    fn status_of(&self, name: &str, path: &str) -> Option<EntryStatus> {
+        let Some(children) = &self.children else { return Some(EntryStatus::Error) };
+        if self.failures.iter().any(|f| f == path || f.starts_with(&format!("{path}/"))) {
+            return Some(EntryStatus::Error);
+        }
+        match children.get(name)? {
+            CopyStatus::Copied => Some(EntryStatus::Copied),
+            CopyStatus::Pending => Some(EntryStatus::Pending),
+        }
+    }
+}
+
+/// For each Enabled Provider: the copy status of `dir`'s children and the
+/// paths that failed in its last pass.
 fn provider_statuses(state: &AppState, ws: &Workspace, dir: &str) -> Vec<ProviderStatus> {
     let snapshot = state.syncer.snapshot();
     state
         .store
         .enabled_providers()
         .into_iter()
-        .filter_map(|id| {
-            let folder = provider_folder(&state.home, id)?;
-            let map = folder_status(&ws.synced_root(), &folder, dir).ok()?;
-            let failures = snapshot
+        .map(|id| ProviderStatus {
+            id,
+            children: provider_folder(&state.home, id)
+                .and_then(|folder| folder_status(&ws.synced_root(), &folder, dir).ok()),
+            failures: snapshot
                 .providers
                 .get(&id)
                 .map(|rt| rt.failures.iter().map(|f| f.path.clone()).collect())
-                .unwrap_or_default();
-            Some((id, map, failures))
+                .unwrap_or_default(),
         })
         .collect()
 }
@@ -281,7 +290,7 @@ pub fn create_folder(state: State<AppState>, root: RootKind, dir: String, name: 
     if abs.exists() {
         return Err(format!("{name} already exists"));
     }
-    fs::create_dir(&abs).map_err(err)?;
+    fs::create_dir(&abs).map_err(to_message)?;
     Ok(rel)
 }
 
@@ -298,7 +307,7 @@ pub fn rename_entry(state: State<AppState>, root: RootKind, path: String, new_na
     if to.exists() && !case_only {
         return Err(format!("{new_name} already exists"));
     }
-    fs::rename(from, to).map_err(err)?;
+    fs::rename(from, to).map_err(to_message)?;
     Ok(rel)
 }
 
@@ -325,7 +334,7 @@ pub fn move_entries(
         if to.exists() {
             return Err(format!("{} already exists there", name.to_string_lossy()));
         }
-        fs::rename(&from, &to).map_err(err)?;
+        fs::rename(&from, &to).map_err(to_message)?;
     }
     Ok(())
 }
@@ -337,14 +346,14 @@ pub fn trash_entries(state: State<AppState>, root: RootKind, paths: Vec<String>)
     if abs.iter().any(|p| *p == ws.root(root)) {
         return Err("Can't move a root to the Trash".into());
     }
-    trash::delete_all(abs).map_err(err)
+    trash::delete_all(abs).map_err(to_message)
 }
 
 #[tauri::command]
 pub fn open_entry(app: AppHandle, state: State<AppState>, root: RootKind, path: String) -> CmdResult<()> {
     let ws = workspace(&state)?;
     let abs = ws.resolve(root, &path)?;
-    app.opener().open_path(abs.to_string_lossy(), None::<&str>).map_err(err)
+    app.opener().open_path(abs.to_string_lossy(), None::<&str>).map_err(to_message)
 }
 
 /// Copy files from outside the Workspace into it, never overwriting:
@@ -361,11 +370,11 @@ pub fn import_paths(state: State<AppState>, sources: Vec<String>, root: RootKind
         }
         let name = source.file_name().ok_or("Can't import a root folder")?;
         let to = unique_path(&target_dir, &name.to_string_lossy());
-        copy_recursive(source, &to).map_err(err)?;
+        copy_recursive(source, &to).map_err(to_message)?;
         count += 1;
     }
     if count > 0 {
-        state.store.log(Level::Info, None, &format!("Imported {count} item(s)"));
+        state.log(Level::Info, None, &format!("Imported {count} item(s)"));
     }
     Ok(count)
 }

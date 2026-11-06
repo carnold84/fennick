@@ -30,7 +30,7 @@ export interface ProviderRuntime {
   state: ProviderState;
   syncing: boolean;
   failures: Failure[];
-  lastSyncedAt: number | null;
+  lastCopiedAt: number | null;
   retrying: boolean;
 }
 

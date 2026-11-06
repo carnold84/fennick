@@ -51,6 +51,10 @@ _Avoid_: Sync run, job, backup
 A file whose current version (same size and modified time) is in a Mirror. This is the strongest sync status the app tracks.
 _Avoid_: Synced, backed up
 
+**Pending**:
+A file whose current version is not in a Mirror yet, either because it's new or because the Mirror holds an older version.
+_Avoid_: Unsynced, queued
+
 **Uploaded**:
 A Copied file that the Provider's client has also sent to the cloud. The app does not track this yet.
 
@@ -58,8 +62,11 @@ A Copied file that the Provider's client has also sent to the cloud. The app doe
 Enabling a Provider whose Mirror already contains files. The user must confirm it, because the first Sync Pass will remove anything not in the Synced Root.
 _Avoid_: Adoption, merge
 
+**Leftover File**:
+A temporary file left in a Mirror by an interrupted copy. The next Sync Pass removes it without reporting a removal.
+
 **Ignored File**:
-A file that is never mirrored, such as `.DS_Store` or an Office lock file. Ignored Files are never copied to a Mirror.
+A file that is never mirrored, such as `.DS_Store` or an Office lock file. Ignored Files are never copied to a Mirror, and one already in a Mirror is left alone.
 
 ## Guards
 

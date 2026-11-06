@@ -10,6 +10,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sync_engine::ProviderId;
 
+use crate::workspace::Workspace;
+
 /// How many activity events to keep.
 const ACTIVITY_LIMIT: i64 = 1000;
 
@@ -54,6 +56,11 @@ pub struct ActivityEvent {
     pub message: String,
 }
 
+/// The current time in Unix milliseconds.
+pub fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
 impl Store {
     pub fn open(dir: &Path) -> rusqlite::Result<Store> {
         std::fs::create_dir_all(dir).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
@@ -72,8 +79,8 @@ impl Store {
         Ok(Store { conn: Mutex::new(conn) })
     }
 
-    pub fn workspace(&self) -> Option<PathBuf> {
-        self.setting("workspace").map(PathBuf::from)
+    pub fn workspace(&self) -> Option<Workspace> {
+        self.setting("workspace").map(|path| Workspace { path: PathBuf::from(path) })
     }
 
     pub fn set_workspace(&self, path: &Path) {
@@ -102,7 +109,7 @@ impl Store {
     }
 
     pub fn log(&self, level: Level, provider: Option<ProviderId>, message: &str) -> ActivityEvent {
-        let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        let at = now_ms();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO activity (at, level, provider, message) VALUES (?1, ?2, ?3, ?4)",

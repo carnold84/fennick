@@ -16,7 +16,7 @@ export function dropAttrsAt(x: number, y: number): { root: string; dir: string }
 
 /**
  * Where files dropped from Finder land: on a folder, into that folder;
- * anywhere else, into the top of the Local Root, so nothing is uploaded by accident.
+ * anywhere else, into the top of the Local Root, so nothing is mirrored by accident.
  */
 export function finderDropTarget(attrs: { root: string; dir: string } | null): DropTarget {
   if (attrs && (attrs.root === "synced" || attrs.root === "local")) return { root: attrs.root, dir: attrs.dir };

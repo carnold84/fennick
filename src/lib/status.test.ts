@@ -6,7 +6,7 @@ const runtime = (over: Partial<ProviderRuntime> = {}): ProviderRuntime => ({
   state: { kind: "active" },
   syncing: false,
   failures: [],
-  lastSyncedAt: 1,
+  lastCopiedAt: 1,
   retrying: false,
   ...over,
 });
@@ -30,6 +30,21 @@ describe("providerSummary", () => {
 
   it("says an installed Provider that isn't enabled is off", () => {
     expect(providerSummary(provider({ enabled: false, runtime: null }))).toMatchObject({ tone: "off", label: "Off" });
+  });
+
+  it("shows an error, not 'Not installed', when an Enabled Provider's folder disappears", () => {
+    expect(providerSummary(provider({ folder: null }))).toMatchObject({
+      tone: "error",
+      label: "Error",
+      detail: "Dropbox folder not found",
+    });
+  });
+
+  it("prefers the sync worker's own error message when there is one", () => {
+    const summary = providerSummary(
+      provider({ folder: null, runtime: runtime({ state: { kind: "error", message: "Is Dropbox signed in?" } }) }),
+    );
+    expect(summary).toMatchObject({ tone: "error", detail: "Is Dropbox signed in?" });
   });
 
   it("says a healthy Enabled Provider is up to date", () => {

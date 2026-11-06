@@ -1,7 +1,7 @@
 mod support;
 
 use support::Fixture;
-use sync_engine::{run_pass, Approval};
+use sync_engine::{run_pass, Approval, SkipReason, Skipped};
 
 #[test]
 fn first_pass_copies_the_whole_synced_root_into_the_mirror() {
@@ -103,7 +103,7 @@ fn symlinks_are_skipped_with_a_warning() {
     let report = run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
 
     assert_eq!(report.copied, vec!["real.txt".to_string()]);
-    assert_eq!(report.skipped_symlinks, vec!["link.txt".to_string()]);
+    assert_eq!(report.skipped, vec![Skipped { path: "link.txt".to_string(), reason: SkipReason::Symlink }]);
     assert!(!fx.mirror_has("link.txt"));
 }
 
@@ -218,4 +218,39 @@ fn a_file_that_cannot_be_read_fails_alone_and_the_rest_are_copied() {
     assert_eq!(report.failures[0].path, "locked.txt");
     assert!(!report.failures[0].transient, "permission denied is a lasting failure");
     assert!(!fx.mirror_has("locked.txt"));
+}
+
+#[test]
+fn a_failed_copy_leaves_the_previous_version_in_the_mirror_and_no_partial_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    fx.write_local("keep.txt", "keep");
+    fx.write_local("report.txt", "version 1");
+    fx.age_local("report.txt", 3600);
+    run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
+
+    fx.write_local("report.txt", "version 2, unreadable");
+    let path = fx.synced_root.join("report.txt");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let report = run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(report.failures.len(), 1);
+    assert_eq!(fx.read_mirror("report.txt"), "version 1");
+    assert!(!fx.mirror_has(&format!("{}report.txt", sync_engine::TEMP_PREFIX)));
+}
+
+#[test]
+fn a_synced_root_file_with_the_reserved_temporary_prefix_is_skipped_with_a_warning() {
+    let fx = Fixture::new();
+    fx.write_local("fine.txt", "fine");
+    fx.write_local(&format!("{}odd.txt", sync_engine::TEMP_PREFIX), "odd");
+
+    let report = run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
+
+    assert_eq!(report.copied, vec!["fine.txt".to_string()]);
+    assert_eq!(
+        report.skipped,
+        vec![Skipped { path: format!("{}odd.txt", sync_engine::TEMP_PREFIX), reason: SkipReason::ReservedName }]
+    );
 }

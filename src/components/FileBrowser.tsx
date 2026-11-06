@@ -149,7 +149,7 @@ function Row(props: RowProps) {
         <ContextMenuItem onSelect={props.onOpen}>Open</ContextMenuItem>
         <ContextMenuItem onSelect={props.onStartRename}>Rename</ContextMenuItem>
         <ContextMenuItem onSelect={props.onMoveToOtherRoot}>
-          {root === "synced" ? "Move to Local (stop backing up)" : "Move to Synced (back up)"}
+          {root === "synced" ? "Move to Local (stop mirroring)" : "Move to Synced (start mirroring)"}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={props.onTrash}>

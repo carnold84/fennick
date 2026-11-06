@@ -32,8 +32,8 @@ fn main() -> ExitCode {
             for p in &report.removed {
                 println!("removed  {p}");
             }
-            for p in &report.skipped_symlinks {
-                println!("skipped  {p} (symlink)");
+            for s in &report.skipped {
+                println!("skipped  {} ({})", s.path, s.reason.explain());
             }
             for f in &report.failures {
                 println!("failed   {} ({}{})", f.path, f.message, if f.transient { ", will retry" } else { "" });

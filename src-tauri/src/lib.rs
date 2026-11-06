@@ -6,13 +6,15 @@ mod syncer;
 mod watcher;
 mod workspace;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use sync_engine::{MirrorContents, ProviderId};
 use tauri_plugin_autostart::MacosLauncher;
 
-use store::Store;
+use store::{Level, Store};
 use syncer::{Notice, Syncer};
 use watcher::WorkspaceWatcher;
 use workspace::Workspace;
@@ -20,14 +22,25 @@ use workspace::Workspace;
 /// Passed by the login item so the app starts without a window.
 const HIDDEN_ARG: &str = "--hidden";
 
+type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
+
 pub struct AppState {
     store: Arc<Store>,
     syncer: Arc<Syncer>,
     home: PathBuf,
+    notify: Notify,
     watcher: Mutex<Option<WorkspaceWatcher>>,
+    /// Mirror contents shown to the user, waiting for them to confirm a Takeover.
+    pending_takeovers: Mutex<HashMap<ProviderId, MirrorContents>>,
 }
 
 impl AppState {
+    /// Add to the activity log and tell the UI.
+    fn log(&self, level: Level, provider: Option<ProviderId>, message: &str) {
+        let event = self.store.log(level, provider, message);
+        (self.notify)(Notice::Activity(event));
+    }
+
     fn start_watcher(&self, app: &AppHandle, ws: &Workspace) {
         let handle = app.clone();
         let watcher = watcher::watch(ws, self.syncer.clone(), move || {
@@ -35,9 +48,7 @@ impl AppState {
         });
         match watcher {
             Ok(w) => *self.watcher.lock().unwrap() = Some(w),
-            Err(e) => {
-                self.store.log(store::Level::Error, None, &format!("Couldn't watch the Workspace: {e}"));
-            }
+            Err(e) => self.log(Level::Error, None, &format!("Couldn't watch the Workspace: {e}")),
         }
     }
 }
@@ -52,16 +63,23 @@ pub fn run() {
             let store = Arc::new(Store::open(&app.path().app_data_dir()?)?);
             let home = app.path().home_dir()?;
             let handle = app.handle().clone();
-            let notify = Arc::new(move |notice: Notice| {
+            let notify: Notify = Arc::new(move |notice: Notice| {
                 let _ = match notice {
                     Notice::StateChanged => handle.emit("sync-state", ()),
                     Notice::Activity(event) => handle.emit("activity", event),
                 };
             });
-            let syncer = Arc::new(Syncer::start(store.clone(), home.clone(), notify));
-            let state = AppState { store: store.clone(), syncer, home, watcher: Mutex::new(None) };
-            if let Some(path) = store.workspace() {
-                state.start_watcher(app.handle(), &Workspace { path });
+            let syncer = Arc::new(Syncer::start(store.clone(), home.clone(), notify.clone()));
+            let state = AppState {
+                store: store.clone(),
+                syncer,
+                home,
+                notify,
+                watcher: Mutex::new(None),
+                pending_takeovers: Mutex::new(HashMap::new()),
+            };
+            if let Some(ws) = store.workspace() {
+                state.start_watcher(app.handle(), &ws);
             }
             app.manage(state);
 

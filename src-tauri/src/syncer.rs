@@ -6,16 +6,17 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sync_engine::{provider_folder, run_pass, Approval, Failure, PassError, PassReport, ProviderId};
+use sync_engine::{provider_folder, run_pass, Approval, Failure, MirrorContents, PassError, PassReport, ProviderId};
 
 use crate::store::{ActivityEvent, Level, Store};
-use crate::workspace::Workspace;
 
 /// How long the Synced Root must be quiet before a Sync Pass runs.
 const DEBOUNCE: Duration = Duration::from_secs(5);
+/// A steady stream of changes can't hold off a Sync Pass for longer than this.
+const MAX_DEBOUNCE: Duration = Duration::from_secs(30);
 /// How often to look again at a Provider in the error state, or at a
 /// tripped Root Guard.
 const RECHECK: Duration = Duration::from_secs(60);
@@ -31,8 +32,9 @@ pub enum Command {
     SyncNow,
     /// The Workspace or the set of Enabled Providers changed.
     Reconfigure,
-    /// Enable a Provider whose Takeover the user confirmed.
-    ConfirmTakeover(ProviderId),
+    /// Enable a Provider whose Takeover the user confirmed, having been shown
+    /// these Mirror contents.
+    ConfirmTakeover(ProviderId, MirrorContents),
     /// Approve the removals the Deletion Guard is holding back.
     ApproveRemovals(ProviderId),
     /// Don't approve them; keep the Provider paused.
@@ -81,17 +83,19 @@ pub struct ProviderRuntime {
     /// Files that failed in the last pass.
     pub failures: Vec<Failure>,
     /// Unix milliseconds of the last pass that finished without failures.
-    pub last_synced_at: Option<i64>,
+    pub last_copied_at: Option<i64>,
     pub retrying: bool,
     #[serde(skip)]
     attempts: u32,
     #[serde(skip)]
     next_attempt: Option<Instant>,
-    /// Approve the Deletion Guard once, for the first pass after a Takeover.
+    /// The Mirror contents the user confirmed a Takeover of: the next pass
+    /// may remove exactly those files.
     #[serde(skip)]
-    takeover: bool,
+    takeover: Option<MirrorContents>,
+    /// Skipped entries already warned about, so each is logged once.
     #[serde(skip)]
-    skipped_symlinks: BTreeSet<String>,
+    warned_skips: BTreeSet<String>,
 }
 
 impl ProviderRuntime {
@@ -100,12 +104,12 @@ impl ProviderRuntime {
             state: ProviderState::Active,
             syncing: false,
             failures: Vec::new(),
-            last_synced_at: None,
+            last_copied_at: None,
             retrying: false,
             attempts: 0,
             next_attempt: None,
-            takeover: false,
-            skipped_symlinks: BTreeSet::new(),
+            takeover: None,
+            warned_skips: BTreeSet::new(),
         }
     }
 
@@ -131,7 +135,7 @@ impl Syncer {
     pub fn start(store: Arc<Store>, home: PathBuf, notify: Arc<dyn Fn(Notice) + Send + Sync>) -> Syncer {
         let (tx, rx) = channel();
         let state = Arc::new(Mutex::new(SyncState::default()));
-        let mut worker = Worker { store, home, notify, state: state.clone(), dirty_since: None };
+        let mut worker = Worker { store, home, notify, state: state.clone(), dirty: None };
         thread::Builder::new()
             .name("sync-worker".into())
             .spawn(move || {
@@ -167,7 +171,8 @@ struct Worker {
     home: PathBuf,
     notify: Arc<dyn Fn(Notice) + Send + Sync>,
     state: Arc<Mutex<SyncState>>,
-    dirty_since: Option<Instant>,
+    /// When the Synced Root first and last changed since the last pass.
+    dirty: Option<(Instant, Instant)>,
 }
 
 /// A pass stopped by the Root Guard stops every Provider.
@@ -176,16 +181,19 @@ struct RootGuardTripped(RootGuard);
 impl Worker {
     fn handle(&mut self, cmd: Command) {
         match cmd {
-            Command::Changed => self.dirty_since = Some(Instant::now()),
+            Command::Changed => {
+                let now = Instant::now();
+                self.dirty = Some((self.dirty.map_or(now, |(first, _)| first), now));
+            }
             Command::SyncNow => self.run_all(&Approval::none()),
             Command::Reconfigure => {
                 self.reconcile_enabled();
                 self.run_all(&Approval::none());
             }
-            Command::ConfirmTakeover(id) => {
+            Command::ConfirmTakeover(id, contents) => {
                 self.store.set_enabled(id, true);
                 self.reconcile_enabled();
-                self.update(id, |rt| rt.takeover = true);
+                self.update(id, |rt| rt.takeover = Some(contents));
                 self.log(Level::Info, Some(id), &format!("Took over the existing {} Mirror", id.name()));
                 self.run_one(id, &Approval::none());
             }
@@ -233,13 +241,19 @@ impl Worker {
         let state = self.state.lock().unwrap();
         let retries = state.providers.values().filter(|rt| !rt.is_paused()).filter_map(|rt| rt.next_attempt);
         let root_recheck = state.root_guard.as_ref().map(|_| Instant::now() + RECHECK);
-        self.dirty_since.map(|t| t + DEBOUNCE).into_iter().chain(retries).chain(root_recheck).min()
+        self.debounce_deadline().into_iter().chain(retries).chain(root_recheck).min()
+    }
+
+    /// When the pending change should be mirrored: once things go quiet, but
+    /// no later than [`MAX_DEBOUNCE`] after the first change.
+    fn debounce_deadline(&self) -> Option<Instant> {
+        self.dirty.map(|(first, last)| (last + DEBOUNCE).min(first + MAX_DEBOUNCE))
     }
 
     /// A deadline passed: run whatever is due.
     fn run_due(&mut self) {
         let now = Instant::now();
-        let debounced = self.dirty_since.is_some_and(|t| t + DEBOUNCE <= now);
+        let debounced = self.debounce_deadline().is_some_and(|t| t <= now);
         let root_guarded = self.state.lock().unwrap().root_guard.is_some();
         if debounced || root_guarded {
             self.run_all(&Approval::none());
@@ -260,7 +274,7 @@ impl Worker {
     }
 
     fn run_all(&mut self, approval: &Approval) {
-        self.dirty_since = None;
+        self.dirty = None;
         let ids: Vec<ProviderId> = {
             let state = self.state.lock().unwrap();
             state.providers.iter().filter(|(_, rt)| !rt.is_paused()).map(|(id, _)| *id).collect()
@@ -282,22 +296,19 @@ impl Worker {
     }
 
     fn sync_provider(&mut self, id: ProviderId, approval: &Approval) -> Result<(), RootGuardTripped> {
-        let Some(ws) = self.store.workspace().map(|path| Workspace { path }) else { return Ok(()) };
+        let Some(ws) = self.store.workspace() else { return Ok(()) };
         let Some(rt) = self.runtime(id) else { return Ok(()) };
         let Some(folder) = provider_folder(&self.home, id) else {
-            self.set_error(id, format!("{0} folder not found. Is {0} installed and signed in?", id.name()));
+            self.set_error(id, folder_missing_message(id));
             return Ok(());
         };
 
         self.update(id, |rt| rt.syncing = true);
-        let synced_root = ws.synced_root();
-        let mut result = run_pass(&synced_root, &folder, approval);
-        if let (true, Err(PassError::DeletionGuard { removals, .. })) = (rt.takeover, &result) {
-            result = run_pass(&synced_root, &folder, &Approval::removals(removals.clone()));
-        }
+        let takeover_approval = rt.takeover.as_ref().map(Approval::takeover);
+        let result = run_pass(&ws.synced_root(), &folder, takeover_approval.as_ref().unwrap_or(approval));
         self.update(id, |rt| {
             rt.syncing = false;
-            rt.takeover = false;
+            rt.takeover = None;
         });
 
         match result {
@@ -306,9 +317,7 @@ impl Worker {
             Err(PassError::RootEmptied { mirror_files }) => {
                 return Err(RootGuardTripped(RootGuard::Emptied { mirror_files }))
             }
-            Err(PassError::ProviderFolderMissing) => {
-                self.set_error(id, format!("{0} folder not found. Is {0} installed and signed in?", id.name()))
-            }
+            Err(PassError::ProviderFolderMissing) => self.set_error(id, folder_missing_message(id)),
             Err(PassError::DeletionGuard { removals, mirror_files }) => {
                 self.log(
                     Level::Warn,
@@ -332,19 +341,19 @@ impl Worker {
         self.log_files(id, "Copied", &report.copied);
         self.log_files(id, "Removed", &report.removed);
 
-        let new_symlinks: Vec<String> = {
+        let new_skips: Vec<_> = {
             let state = self.state.lock().unwrap();
-            let known = &state.providers[&id].skipped_symlinks;
-            report.skipped_symlinks.iter().filter(|s| !known.contains(*s)).cloned().collect()
+            let warned = &state.providers[&id].warned_skips;
+            report.skipped.iter().filter(|s| !warned.contains(&s.path)).cloned().collect()
         };
-        for link in &new_symlinks {
-            self.log(Level::Warn, Some(id), &format!("Skipped symlink {link} (symlinks are never mirrored)"));
+        for skip in &new_skips {
+            self.log(Level::Warn, Some(id), &format!("Skipped {} ({})", skip.path, skip.reason.explain()));
         }
 
         let lasting = report.failures.iter().find(|f| !f.transient).cloned();
         let transient = report.failures.first().cloned();
         self.update(id, |rt| {
-            rt.skipped_symlinks = report.skipped_symlinks.iter().cloned().collect();
+            rt.warned_skips = report.skipped.iter().map(|s| s.path.clone()).collect();
             rt.failures = report.failures.clone();
         });
         match (lasting, transient) {
@@ -360,7 +369,7 @@ impl Worker {
                     rt.retrying = false;
                     rt.attempts = 0;
                     rt.next_attempt = None;
-                    rt.last_synced_at = Some(now_ms());
+                    rt.last_copied_at = Some(crate::store::now_ms());
                 });
             }
         }
@@ -448,6 +457,6 @@ impl Worker {
     }
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+fn folder_missing_message(id: ProviderId) -> String {
+    format!("{0} folder not found. Is {0} installed and signed in?", id.name())
 }

@@ -10,12 +10,13 @@ export interface ProviderSummary {
 
 /** One-line description of a Provider's State for the sidebar. */
 export function providerSummary(p: ProviderView): ProviderSummary {
+  const rt = p.runtime;
+  if (p.enabled && rt?.state.kind === "error") return { tone: "error", label: "Error", detail: rt.state.message };
+  if (p.enabled && !p.folder) return { tone: "error", label: "Error", detail: `${p.name} folder not found` };
   if (!p.folder) return { tone: "unavailable", label: "Not installed" };
   if (!p.enabled) return { tone: "off", label: "Off" };
-  const rt = p.runtime;
   if (!rt) return { tone: "busy", label: "Starting…" };
   const { state } = rt;
-  if (state.kind === "error") return { tone: "error", label: "Error", detail: state.message };
   if (state.kind === "paused") {
     if (state.reason.kind === "deletionGuard") {
       const { removals, mirrorFiles } = state.reason;

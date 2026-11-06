@@ -31,7 +31,7 @@ pub enum Entry {
     /// Never followed or copied. In the Synced Root it is skipped with a
     /// warning; in a Mirror it is removed.
     Symlink,
-    /// A temporary file left in a Mirror by an interrupted copy.
+    /// A Leftover File: a temporary file left in a Mirror by an interrupted copy.
     Leftover,
 }
 
