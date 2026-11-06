@@ -34,6 +34,8 @@ pub type RelPath = String;
 #[derive(Debug, Default, Clone)]
 pub struct Approval {
     removals: BTreeSet<RelPath>,
+    /// The user chose to mirror an emptied Synced Root, removing everything.
+    empty_root: bool,
 }
 
 impl Approval {
@@ -42,11 +44,17 @@ impl Approval {
     }
 
     pub fn removals(removals: impl IntoIterator<Item = RelPath>) -> Self {
-        Approval { removals: removals.into_iter().collect() }
+        Approval { removals: removals.into_iter().collect(), empty_root: false }
+    }
+
+    /// Get past the Root Guard for an emptied (not missing) Synced Root, and
+    /// approve every removal that follows from it.
+    pub fn empty_root() -> Self {
+        Approval { removals: BTreeSet::new(), empty_root: true }
     }
 
     fn covers(&self, removals: &[RelPath]) -> bool {
-        removals.iter().all(|r| self.removals.contains(r))
+        self.empty_root || removals.iter().all(|r| self.removals.contains(r))
     }
 }
 
@@ -118,7 +126,7 @@ pub fn run_pass(
     let local = scan(synced_root).map_err(io_err)?;
     let remote = if mirror.exists() { scan(&mirror).map_err(io_err)? } else { Default::default() };
     let mirror_files = count_files(&remote);
-    if count_files(&local) == 0 && mirror_files > 0 {
+    if count_files(&local) == 0 && mirror_files > 0 && !approval.empty_root {
         return Err(PassError::RootEmptied { mirror_files });
     }
     let plan = plan(&local, &remote);

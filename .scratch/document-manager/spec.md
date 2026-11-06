@@ -28,7 +28,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Documen
 7. As the user, I want to be warned and shown the existing contents when a Provider's Mirror already has files, so that a Takeover never silently removes them.
 8. As the user, I want to cancel a Takeover, so that I can deal with the existing files myself first.
 9. As the user, I want to disable a Provider and have its Mirror left exactly as it is, so that turning one off never deletes my cloud copy.
-10. As the user, I want "Open at login" to be on by default and to start the app with no window, so that mirroring runs whenever my Mac is on.
+10. As the user, I want "Open at login" to be on by default and to start the app with no window, so that mirroring runs whenever my Mac is on. (Only release builds switch it on automatically, so a dev build never registers a throwaway login item.)
 11. As the user, I want to turn "Open at login" off, so that I control what starts with my Mac.
 
 ### Mirroring
@@ -55,6 +55,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Documen
 28. As the user, I want all mirroring to pause if the Synced Root goes missing, so that a moved or unmounted folder doesn't wipe my Mirrors.
 29. As the user, I want all mirroring to pause if the Synced Root is suddenly empty while a Mirror still has files, so that an accidental wipe doesn't spread to every Provider.
 30. As the user, I want to be told why mirroring paused and what I can do, so that I can recover deliberately.
+30a. As the user, if I emptied the Synced Root on purpose, I want to explicitly approve mirroring the empty folder, so that I'm not stuck with the Root Guard forever.
 31. As the user, I want a Provider paused when one Sync Pass would remove more than 50 files, or at least 10 files that are also more than 20% of its Mirror, so that big deletions need my confirmation without small everyday deletes tripping it.
 32. As the user, I want to see the list of files that a paused Sync Pass would remove, and confirm or cancel, so that I decide with full information.
 33. As the user, I want a Provider whose Provider Folder has disappeared (because its client was quit, signed out or uninstalled) to go into an error state while other Providers carry on, so that one failure doesn't stop all my backups.
@@ -67,7 +68,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Documen
 37. As the user, I want to browse the Synced Root and Local Root as two top-level sections, so that it's always clear what is mirrored.
 38. As the user, I want to see folders and files in a list or tree that stays fast with thousands of files, so that big folders are usable.
 39. As the user, I want to drag files from Finder onto the app window and have them land in the Local Root, so that importing never uploads anything by accident.
-40. As the user, I want to drop files onto a specific folder, so that I can Import directly to where they belong.
+40. As the user, I want to drop files onto a specific folder (or use "Import here…" in the current folder), so that I can Import directly to where they belong.
 41. As the user, I want to create folders, so that I can organize the Workspace.
 42. As the user, I want to rename files and folders, so that I can keep names tidy.
 43. As the user, I want to move files and folders by drag and drop, including between the Local Root and the Synced Root, so that choosing to back something up is a single move.
@@ -91,7 +92,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Documen
 - **Sync engine** (a deep Rust module with no Tauri code). It takes the Synced Root, the set of Mirrors and the sync records. It plans and runs Sync Passes for each Mirror, applies the Ignored File rules, and enforces the Root Guard and Deletion Guard. It reports outcomes as structured events. Its interface should be small: roughly "run a Sync Pass for this Mirror" and "a change happened at these paths," with planning (working out what to copy and remove) kept separate from execution so the guards can check a plan before anything runs.
 - **Watcher**: watches both roots recursively and debounces events (about 5 seconds) before triggering Sync Passes for the Synced Root and UI refreshes for both roots.
 - **Provider detection**: finds which Providers are installed and where their Provider Folders are, and notices when a Provider Folder disappears.
-- **State store**: SQLite in the app's Application Support folder (bundle id `com.chris.documentmanager`). It holds settings (Workspace location, which Providers are enabled and whether their Takeover was confirmed, Open at login) and the activity log. There are no per-file sync records: Sync Passes and status badges compare the Synced Root with each Mirror directly (size and modified time), so the Mirror on disk is its own record.
+- **State store**: SQLite in the app's Application Support folder (bundle id `com.chris.documentmanager`). It holds settings (Workspace location, which Providers are enabled) and the activity log. Open at login is held by macOS itself (a login item), not the store. No Takeover flag is stored: enabling a Provider always inspects its Mirror first. There are no per-file sync records: Sync Passes and status badges compare the Synced Root with each Mirror directly (size and modified time), so the Mirror on disk is its own record.
 - **Activity log**: the last 1,000 events, stored in the state store.
 - **Tauri shell**: a normal Dock app. Closing the window keeps it running and quitting stops mirroring. It has the Open at login setting and exposes commands and events to the UI.
 - **File operations**: create folder, rename, move, delete to the macOS Trash, open with the default app, and Import, all through Rust.

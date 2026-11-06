@@ -133,3 +133,27 @@ fn an_approval_does_not_cover_removals_it_did_not_list() {
 
     assert!(matches!(result, Err(PassError::DeletionGuard { .. })), "{result:?}");
 }
+
+#[test]
+fn an_emptied_synced_root_is_mirrored_once_the_user_approves_it() {
+    let fx = Fixture::new();
+    fx.write_local("a.txt", "a");
+    run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
+    fx.remove_local("a.txt");
+
+    let report = run_pass(&fx.synced_root, &fx.provider_folder, &Approval::empty_root()).unwrap();
+
+    assert_eq!(report.removed, vec!["a.txt".to_string()]);
+}
+
+#[test]
+fn approving_an_empty_root_does_not_bypass_a_missing_root() {
+    let fx = Fixture::new();
+    fx.write_local("a.txt", "a");
+    run_pass(&fx.synced_root, &fx.provider_folder, &Approval::none()).unwrap();
+    std::fs::remove_dir_all(&fx.synced_root).unwrap();
+
+    let result = run_pass(&fx.synced_root, &fx.provider_folder, &Approval::empty_root());
+
+    assert!(matches!(result, Err(PassError::RootMissing)), "{result:?}");
+}
