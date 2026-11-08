@@ -1,4 +1,4 @@
-# Document Manager
+# Wedgetail
 
 A personal macOS app for managing files in one local Workspace and keeping part of it mirrored to several cloud storage Providers for redundancy.
 
@@ -40,7 +40,7 @@ The condition of an Enabled Provider: _active_ (mirroring normally), _paused_ (h
 ## Mirroring
 
 **Mirror**:
-The `Document Manager` folder inside a Provider Folder, kept as an exact copy of the Synced Root.
+The `Wedgetail` folder inside a Provider Folder, kept as an exact copy of the Synced Root.
 _Avoid_: Backup, replica, remote copy, target
 
 **Sync Pass**:

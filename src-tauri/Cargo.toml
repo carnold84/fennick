@@ -1,11 +1,11 @@
 [package]
-name = "document-manager"
+name = "wedgetail"
 version = "0.1.0"
 description = "One local Workspace, mirrored to several cloud Providers"
 edition = "2021"
 
 [lib]
-name = "document_manager_lib"
+name = "wedgetail_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

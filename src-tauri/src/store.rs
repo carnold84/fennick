@@ -64,7 +64,7 @@ pub fn now_ms() -> i64 {
 impl Store {
     pub fn open(dir: &Path) -> rusqlite::Result<Store> {
         std::fs::create_dir_all(dir).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-        let conn = Connection::open(dir.join("document-manager.sqlite3"))?;
+        let conn = Connection::open(dir.join("wedgetail.sqlite3"))?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS providers (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
