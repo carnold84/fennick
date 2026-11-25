@@ -84,7 +84,7 @@ function Main() {
       <main className="relative flex min-w-0 flex-1 flex-col">
         {syncState.data?.rootGuard && <RootGuardBanner guard={syncState.data.rootGuard} />}
         {error && (
-          <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
+          <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
             <span className="flex-1">{error}</span>
             <button onClick={() => setError(null)} aria-label="Dismiss">
               <X className="size-4" />
@@ -102,7 +102,7 @@ function Main() {
         />
         <ActivityPanel syncState={syncState.data} />
         {finderTarget && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-60 mx-auto w-fit rounded-full bg-neutral-900/85 px-4 py-1.5 text-sm text-white shadow">
+          <div className="pointer-events-none absolute inset-x-0 bottom-60 mx-auto w-fit rounded-full bg-neutral-900/85 px-4 py-1.5 text-sm text-white shadow dark:bg-neutral-100/90 dark:text-neutral-900">
             Import into {rootLabel(finderTarget.root)}
             {finderTarget.dir ? ` › ${finderTarget.dir}` : ""}
           </div>

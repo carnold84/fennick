@@ -13,8 +13,8 @@ const toneDot: Record<Tone, string> = {
   busy: "bg-sky-500 animate-pulse",
   warn: "bg-amber-500",
   error: "bg-red-500",
-  off: "bg-neutral-300",
-  unavailable: "bg-neutral-200",
+  off: "bg-neutral-300 dark:bg-neutral-600",
+  unavailable: "bg-neutral-200 dark:bg-neutral-700",
 };
 
 const INSTALL_HINT: Record<ProviderView["id"], string> = {

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cloud, HardDrive, RefreshCw } from "lucide-react";
+import { Cloud, HardDrive, Monitor, Moon, RefreshCw, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { api, type RootKind, type SyncState } from "@/lib/api";
+import { useTheme, type ThemePreference } from "@/lib/theme";
 import { dropAttrs, ENTRY_MIME, type DragPayload, type DropTarget } from "@/lib/drop";
 import { ProviderRow } from "./ProviderRow";
 
@@ -44,6 +45,38 @@ function RootItem(props: {
   );
 }
 
+const THEME_OPTIONS = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
+] as const satisfies readonly { value: ThemePreference; label: string; Icon: unknown }[];
+
+function ThemeToggle() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <div className="flex items-center justify-between px-2 text-sm">
+      <span id="theme-label">Theme</span>
+      <div role="radiogroup" aria-labelledby="theme-label" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+        {THEME_OPTIONS.map(({ value, label, Icon }) => (
+          <Button
+            key={value}
+            size="icon-xs"
+            variant="ghost"
+            role="radio"
+            aria-checked={preference === value}
+            aria-label={label}
+            title={label}
+            onClick={() => setPreference(value)}
+            className={preference === value ? "bg-background text-foreground shadow-sm hover:bg-background" : "text-muted-foreground"}
+          >
+            <Icon />
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Sidebar(props: {
   root: RootKind;
   onSelectRoot: (root: RootKind) => void;
@@ -78,6 +111,7 @@ export function Sidebar(props: {
         {props.syncState?.providers.map((p) => <ProviderRow key={p.id} provider={p} />)}
       </div>
       <Separator />
+      <ThemeToggle />
       <label className="flex items-center justify-between px-2 text-sm">
         Open at login
         <Switch

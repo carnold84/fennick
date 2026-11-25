@@ -21,9 +21,9 @@ import { entryBadges, type Badge } from "@/lib/status";
 const ROW_HEIGHT = 34;
 
 const badgeColor = {
-  copied: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  pending: "bg-neutral-100 text-neutral-600 border-neutral-200",
-  error: "bg-red-100 text-red-800 border-red-200",
+  copied: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900",
+  pending: "bg-neutral-100 text-neutral-600 border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700",
+  error: "bg-red-100 text-red-800 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900",
 } as const;
 
 const statusLabel = { copied: "Copied", pending: "Pending", error: "Error" } as const;
@@ -127,10 +127,10 @@ function Row(props: RowProps) {
           onClick={props.onSelect}
           onDoubleClick={props.onOpen}
           className={`flex h-full items-center gap-3 border-b border-transparent px-4 text-sm select-none ${
-            props.selected ? "bg-sky-100" : "hover:bg-muted/60"
+            props.selected ? "bg-sky-100 dark:bg-sky-900/40" : "hover:bg-muted/60"
           } ${highlighted ? "ring-2 ring-sky-500 ring-inset" : ""}`}
         >
-          <Icon className={`size-4 shrink-0 ${entry.isDir ? "text-sky-600" : "text-muted-foreground"}`} />
+          <Icon className={`size-4 shrink-0 ${entry.isDir ? "text-sky-600 dark:text-sky-400" : "text-muted-foreground"}`} />
           <div className="min-w-0 flex-1">
             {props.renaming ? (
               <RenameInput initial={entry.name} onDone={props.onRename} />

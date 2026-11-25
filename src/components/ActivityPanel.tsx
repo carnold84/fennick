@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type SyncState } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 
-const levelColor = { info: "text-muted-foreground", warn: "text-amber-600", error: "text-red-600" } as const;
+const levelColor = { info: "text-muted-foreground", warn: "text-amber-600 dark:text-amber-400", error: "text-red-600 dark:text-red-400" } as const;
 
 export function ActivityPanel({ syncState }: { syncState: SyncState | undefined }) {
   const activity = useQuery({ queryKey: ["activity"], queryFn: () => api.getActivity(200) });

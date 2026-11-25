@@ -17,7 +17,7 @@ import { api, type RootGuard } from "@/lib/api";
 export function RootGuardBanner({ guard }: { guard: RootGuard }) {
   const [confirming, setConfirming] = useState(false);
   return (
-    <div className="flex items-start gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <div className="flex items-start gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       <div className="flex-1">
         <strong>All mirroring is paused. </strong>
