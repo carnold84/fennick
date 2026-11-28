@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Document Manager",
+  "productName": "Wedgetail",
   "version": "0.1.0",
-  "identifier": "com.chris.documentmanager",
+  "identifier": "com.chris.wedgetail",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Document Manager",
+        "title": "Wedgetail",
         "width": 1100,
         "height": 720,
         "minWidth": 760,

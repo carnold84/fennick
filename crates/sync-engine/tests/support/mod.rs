@@ -22,7 +22,7 @@ impl Fixture {
         let provider_folder = dir.path().join("CloudStorage/Dropbox");
         fs::create_dir_all(&synced_root).unwrap();
         fs::create_dir_all(&provider_folder).unwrap();
-        let mirror = provider_folder.join("Document Manager");
+        let mirror = provider_folder.join(sync_engine::MIRROR_FOLDER_NAME);
         Fixture { _dir: dir, synced_root, provider_folder, mirror }
     }
 

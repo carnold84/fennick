@@ -37,7 +37,7 @@ export function TakeoverDialog(props: {
         <AlertDialogHeader>
           <AlertDialogTitle>Take over the existing {provider.name} folder?</AlertDialogTitle>
           <AlertDialogDescription>
-            {provider.name} already has a “Document Manager” folder with {contents.files} files. Taking it over makes
+            {provider.name} already has a “Wedgetail” folder with {contents.files} files. Taking it over makes
             it an exact copy of your Synced Root: anything not in it will be removed (it goes to{" "}
             {provider.name}’s trash).
           </AlertDialogDescription>
