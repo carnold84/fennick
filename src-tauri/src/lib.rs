@@ -1,4 +1,4 @@
-//! Wedgetail: a Tauri shell around the sync engine (ADR-0003).
+//! Fennick: a Tauri shell around the sync engine (ADR-0003).
 
 mod commands;
 mod store;

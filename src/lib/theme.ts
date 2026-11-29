@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-const STORAGE_KEY = "wedgetail.theme";
+const STORAGE_KEY = "fennick.theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 export function parsePreference(raw: string | null): ThemePreference {

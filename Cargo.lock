@@ -992,6 +992,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fennick"
+version = "0.1.0"
+dependencies = [
+ "notify",
+ "notify-debouncer-mini",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sync-engine",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "trash",
+]
+
+[[package]]
 name = "field-offset"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4636,24 +4654,6 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "windows-core",
-]
-
-[[package]]
-name = "wedgetail"
-version = "0.1.0"
-dependencies = [
- "notify",
- "notify-debouncer-mini",
- "rusqlite",
- "serde",
- "serde_json",
- "sync-engine",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "trash",
 ]
 
 [[package]]

@@ -19,7 +19,7 @@ pub use providers::{detect_providers, provider_folder, DetectedProvider, Provide
 pub use status::{folder_status, CopyStatus};
 
 /// The name of the Mirror folder inside every Provider Folder.
-pub const MIRROR_FOLDER_NAME: &str = "Wedgetail";
+pub const MIRROR_FOLDER_NAME: &str = "Fennick";
 
 /// Prefix of the temporary file a copy is written to before being renamed
 /// into place, so a Provider never uploads a half-written file.

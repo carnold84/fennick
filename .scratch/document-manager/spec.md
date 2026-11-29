@@ -1,4 +1,4 @@
-# Wedgetail v1 (formerly Document Manager)
+# Fennick v1
 
 Status: ready-for-agent
 
@@ -13,7 +13,7 @@ A personal macOS desktop app (Tauri v2, with a React UI) that manages a single *
 - the **Synced Root**: everything in it is mirrored, one way, to every **Enabled Provider**;
 - the **Local Root**: never mirrored, and the default destination for **Imports**.
 
-The app copies files into each Provider's own **Provider Folder**, in a `Wedgetail` **Mirror** folder, and lets the Provider's desktop client upload them. It watches the Workspace and runs a **Sync Pass** a few seconds after changes. It includes a file manager UI for browsing and organizing the Workspace, shows each file's status per Provider, and protects against mass deletion with the **Root Guard** and the **Deletion Guard**.
+The app copies files into each Provider's own **Provider Folder**, in a `Fennick` **Mirror** folder, and lets the Provider's desktop client upload them. It watches the Workspace and runs a **Sync Pass** a few seconds after changes. It includes a file manager UI for browsing and organizing the Workspace, shows each file's status per Provider, and protects against mass deletion with the **Root Guard** and the **Deletion Guard**.
 
 ## User Stories
 
@@ -82,7 +82,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Wedgeta
 ## Implementation Decisions
 
 - **Architecture** (ADR-0003): Tauri v2. Rust owns all file-system work. React + TypeScript is only the UI, and talks to Rust through Tauri commands (requests) and events (pushed updates).
-- **Mirroring mechanism** (ADR-0001): copy into each Provider's Provider Folder, in a `Wedgetail` Mirror folder at its top level. Providers are found by looking for their folders under `~/Library/CloudStorage` (Dropbox, Google Drive) and for the iCloud Drive folder. No provider APIs and no OAuth.
+- **Mirroring mechanism** (ADR-0001): copy into each Provider's Provider Folder, in a `Fennick` Mirror folder at its top level. Providers are found by looking for their folders under `~/Library/CloudStorage` (Dropbox, Google Drive) and for the iCloud Drive folder. No provider APIs and no OAuth.
 - **Sync semantics** (ADR-0002): one-way, exact mirroring. Change detection compares size and modified time (to the whole second, since some Providers drop sub-second times), with no content hashing. Writes go to a temporary file in the Mirror first, then get renamed into place, keeping the modified time to the second. Synced Root files whose names start with the reserved temporary prefix (`.dm-tmp-`) are skipped with a warning.
 - **Workspace layout** (ADR-0004): a Workspace parent folder containing a Synced Root and a Local Root as siblings. The Local Root isn't known to the sync engine at all.
 - **Source of truth** (ADR-0005): the file system. The app has no document catalog.
@@ -92,7 +92,7 @@ The app copies files into each Provider's own **Provider Folder**, in a `Wedgeta
 - **Sync engine** (a deep Rust module with no Tauri code). It takes the Synced Root, the set of Mirrors and the sync records. It plans and runs Sync Passes for each Mirror, applies the Ignored File rules, and enforces the Root Guard and Deletion Guard. It reports outcomes as structured events. Its interface should be small: roughly "run a Sync Pass for this Mirror" and "a change happened at these paths," with planning (working out what to copy and remove) kept separate from execution so the guards can check a plan before anything runs.
 - **Watcher**: watches both roots recursively. UI refreshes follow changes after about 300 ms. Sync Passes wait until the Synced Root has been quiet for 5 seconds, but never more than 30 seconds after the first change, so a steady stream of changes can't hold them off.
 - **Provider detection**: finds which Providers are installed and where their Provider Folders are, and notices when a Provider Folder disappears.
-- **State store**: SQLite in the app's Application Support folder (bundle id `com.chris.wedgetail`). It holds settings (Workspace location, which Providers are enabled) and the activity log. Open at login is held by macOS itself (a login item), not the store. No Takeover flag is stored: enabling a Provider always inspects its Mirror first. There are no per-file sync records: Sync Passes and status badges compare the Synced Root with each Mirror directly (size and modified time), so the Mirror on disk is its own record.
+- **State store**: SQLite in the app's Application Support folder (bundle id `com.chris.fennick`). It holds settings (Workspace location, which Providers are enabled) and the activity log. Open at login is held by macOS itself (a login item), not the store. No Takeover flag is stored: enabling a Provider always inspects its Mirror first. There are no per-file sync records: Sync Passes and status badges compare the Synced Root with each Mirror directly (size and modified time), so the Mirror on disk is its own record.
 - **Activity log**: the last 1,000 events, stored in the state store.
 - **Tauri shell**: a normal Dock app. Closing the window keeps it running and quitting stops mirroring. It has the Open at login setting and exposes commands and events to the UI.
 - **File operations**: create folder, rename, move, delete to the macOS Trash, open with the default app, and Import, all through Rust.

@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Wedgetail",
+  "productName": "Fennick",
   "version": "0.1.0",
-  "identifier": "com.chris.wedgetail",
+  "identifier": "com.chris.fennick",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Wedgetail",
+        "title": "Fennick",
         "width": 1100,
         "height": 720,
         "minWidth": 760,

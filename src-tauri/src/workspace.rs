@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub const WORKSPACE_FOLDER_NAME: &str = "Wedgetail";
+pub const WORKSPACE_FOLDER_NAME: &str = "Fennick";
 const SYNCED: &str = "Synced";
 const LOCAL: &str = "Local";
 

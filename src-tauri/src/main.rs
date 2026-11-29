@@ -1,3 +1,3 @@
 fn main() {
-    wedgetail_lib::run();
+    fennick_lib::run();
 }

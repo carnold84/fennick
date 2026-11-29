@@ -25,7 +25,7 @@ export function SetupScreen() {
       <div className="max-w-md space-y-5 rounded-xl border bg-background p-8 shadow-sm">
         <h1 className="text-xl font-semibold">Set up your Workspace</h1>
         <p className="text-sm text-muted-foreground">
-          Pick a location and Wedgetail will create a <strong>Wedgetail</strong> folder there with
+          Pick a location and Fennick will create a <strong>Fennick</strong> folder there with
           two parts:
         </p>
         <ul className="space-y-2 text-sm">
