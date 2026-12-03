@@ -1,5 +1,7 @@
 # Fennick
 
+![Version](https://img.shields.io/badge/Unreleased-3A2BE8)
+
 > [!IMPORTANT]
 > Fennick is still in development and may not be fully functional or stable.
 
